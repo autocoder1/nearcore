@@ -1515,6 +1515,7 @@ impl Chain {
             let epoch_manager_update = self.epoch_manager.add_validator_proposals(
                 BlockInfo::from_header(header, last_finalized_height, current_protocol_version),
                 *header.random_value(),
+                None,
             )?;
             chain_store_update.merge(epoch_manager_update.into());
             chain_store_update.commit()?;

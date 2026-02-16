@@ -541,6 +541,7 @@ impl NightshadeRuntime {
             height,
             prev_block_hash,
             last_final_block_hash,
+            None,
         )? {
             return Ok(None);
         }

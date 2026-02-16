@@ -431,6 +431,7 @@ impl ReplayController {
         let store_update = self.epoch_manager.add_validator_proposals(
             BlockInfo::from_header(block.header(), last_finalized_height, current_protocol_version),
             *block.header().random_value(),
+            None,
         )?;
         store_update.commit();
         Ok(())

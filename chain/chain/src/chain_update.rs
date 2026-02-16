@@ -2,7 +2,7 @@ use crate::approval_verification::verify_approvals_and_threshold_orphan;
 use crate::block_processing_utils::BlockPreprocessInfo;
 use crate::chain::collect_receipts_from_response;
 use crate::metrics::{SHARD_LAYOUT_NUM_SHARDS, SHARD_LAYOUT_VERSION};
-use crate::spice_core::record_uncertified_chunks_for_block;
+use crate::spice_core::{compute_certified_head_for_block, record_uncertified_chunks_for_block};
 use crate::store::utils::get_block_header_on_chain_by_height;
 use crate::store::{ChainStore, ChainStoreAccess, ChainStoreUpdate};
 use crate::types::{
@@ -291,9 +291,19 @@ impl<'a> ChainUpdate<'a> {
 
         let current_protocol_version =
             self.epoch_manager.get_epoch_protocol_version(block.header().epoch_id())?;
+        let certified_head = if ProtocolFeature::Spice.enabled(current_protocol_version) {
+            Some(compute_certified_head_for_block(
+                self.chain_store_update.chain_store(),
+                self.epoch_manager.as_ref(),
+                &block,
+            )?)
+        } else {
+            None
+        };
         let epoch_manager_update = self.epoch_manager.add_validator_proposals(
             BlockInfo::from_header(block.header(), last_finalized_height, current_protocol_version),
             *block.header().random_value(),
+            certified_head,
         )?;
         self.chain_store_update.merge(epoch_manager_update.into());
 

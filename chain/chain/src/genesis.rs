@@ -135,7 +135,7 @@ impl Chain {
         );
         store_update.merge(
             epoch_manager
-                .add_validator_proposals(block_info, *genesis.header().random_value())?
+                .add_validator_proposals(block_info, *genesis.header().random_value(), None)?
                 .into(),
         );
         store_update.save_block_header(genesis.header().clone())?;

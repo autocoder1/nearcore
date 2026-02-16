@@ -863,14 +863,16 @@ impl EpochManager {
         &mut self,
         block_info: BlockInfo,
         rng_seed: RngSeed,
+        certified_head: Option<(EpochId, BlockHeight)>,
     ) -> Result<EpochStoreUpdateAdapter<'static>, EpochError> {
-        self.record_block_info_impl(block_info, rng_seed)
+        self.record_block_info_impl(block_info, rng_seed, certified_head)
     }
 
     fn record_block_info_impl(
         &mut self,
         mut block_info: BlockInfo,
         rng_seed: RngSeed,
+        certified_head: Option<(EpochId, BlockHeight)>,
     ) -> Result<EpochStoreUpdateAdapter<'static>, EpochError> {
         let current_hash = *block_info.hash();
         let mut store_update = self.store.store_update();
@@ -896,7 +898,7 @@ impl EpochManager {
                     *block_info.epoch_id_mut() = EpochId::default();
                     *block_info.epoch_first_block_mut() = current_hash;
                     is_epoch_start = true;
-                } else if self.is_next_block_in_next_epoch(&prev_block_info)? {
+                } else if self.should_advance_epoch(&prev_block_info, &certified_head)? {
                     // Current block is in the new epoch, finalize the one in prev_block.
                     *block_info.epoch_id_mut() =
                         self.get_next_epoch_id_from_info(&prev_block_info)?;
@@ -933,7 +935,7 @@ impl EpochManager {
                 }
 
                 // If this is the last block in the epoch, finalize this epoch.
-                if self.is_next_block_in_next_epoch(&block_info)? {
+                if self.should_advance_epoch(&block_info, &certified_head)? {
                     self.finalize_epoch(&mut store_update, &block_info, &current_hash, rng_seed)?;
                 }
             }
@@ -1110,8 +1112,21 @@ impl EpochManager {
     }
 
     /// Returns true if next block after the given `block_hash` is in the new epoch.
+    ///
+    /// For SPICE epochs, this checks whether `finalize_epoch` was actually called for this block
+    /// (via `has_epoch_info`), which accounts for the certified head guard that may have delayed
+    /// epoch advancement.
     pub fn is_next_block_epoch_start(&self, block_hash: &CryptoHash) -> Result<bool, EpochError> {
         let block_info = self.get_block_info(block_hash)?;
+
+        let protocol_version = self.get_epoch_info(block_info.epoch_id())?.protocol_version();
+        if ProtocolFeature::Spice.enabled(protocol_version) {
+            // For SPICE, check stored state rather than re-evaluating the height check,
+            // since the certified head guard may have suppressed epoch advancement.
+            // finalize_epoch saves epoch info keyed by EpochId(*last_block_hash).
+            return self.has_epoch_info(&EpochId(*block_hash));
+        }
+
         self.is_next_block_in_next_epoch(&block_info)
     }
 
@@ -1126,15 +1141,43 @@ impl EpochManager {
         block_height: BlockHeight,
         parent_hash: &CryptoHash,
         last_final_block_hash: &CryptoHash,
+        certified_head: Option<(EpochId, BlockHeight)>,
     ) -> Result<bool, EpochError> {
         let last_final_block_height = self.get_block_info(last_final_block_hash)?.height();
         let parent_info = self.get_block_info(parent_hash)?;
         let epoch_first_block = parent_info.epoch_first_block();
-        self.is_next_block_in_next_epoch_impl(
+        let would_advance = self.is_next_block_in_next_epoch_impl(
             block_height,
             last_final_block_height,
             epoch_first_block,
-        )
+        )?;
+
+        if !would_advance {
+            return Ok(false);
+        }
+
+        // SPICE guard: require certified head to be in the current epoch.
+        if let Some((cert_epoch_id, cert_height)) = &certified_head {
+            let epoch_first_block_info = self.get_block_info(epoch_first_block)?;
+            let protocol_version =
+                self.get_epoch_info(&epoch_first_block_info.epoch_id())?.protocol_version();
+            if ProtocolFeature::Spice.enabled(protocol_version)
+                && cert_epoch_id != parent_info.epoch_id()
+            {
+                tracing::debug!(
+                    target: "epoch_manager",
+                    block_height,
+                    current_epoch_id = ?parent_info.epoch_id(),
+                    ?cert_epoch_id,
+                    cert_height,
+                    "SPICE epoch guard: blocking epoch advancement in block production, \
+                     certified head not in current epoch"
+                );
+                return Ok(false);
+            }
+        }
+
+        Ok(true)
     }
 
     pub fn get_next_epoch_id_from_prev_block(
@@ -1455,6 +1498,7 @@ impl EpochManager {
         &mut self,
         block_info: BlockInfo,
         random_value: CryptoHash,
+        certified_head: Option<(EpochId, BlockHeight)>,
     ) -> Result<EpochStoreUpdateAdapter<'static>, EpochError> {
         // Check that genesis block doesn't have any proposals.
         let prev_validator_proposals = block_info.proposals_iter().collect::<Vec<_>>();
@@ -1465,7 +1509,7 @@ impl EpochManager {
             "add_validator_proposals");
         // Deal with validator proposals and epoch finishing.
         let rng_seed = random_value.0;
-        self.record_block_info(block_info, rng_seed)
+        self.record_block_info(block_info, rng_seed, certified_head)
     }
 
     /// Get minimum stake allowed at current block. Attempts to stake with a lower stake will be
@@ -1521,6 +1565,50 @@ impl EpochManager {
             block_info.last_finalized_height(),
             block_info.epoch_first_block(),
         )
+    }
+
+    /// Checks if the next block after `block_info` should be in the next epoch, considering
+    /// both the standard height/finality check AND the SPICE certified head guard.
+    ///
+    /// For SPICE, the certified head must be in the current epoch before the epoch can advance.
+    /// This prevents the consensus chain from getting 2+ epochs ahead of the certified chain.
+    fn should_advance_epoch(
+        &self,
+        block_info: &BlockInfo,
+        certified_head: &Option<(EpochId, BlockHeight)>,
+    ) -> Result<bool, EpochError> {
+        if !self.is_next_block_in_next_epoch(block_info)? {
+            return Ok(false);
+        }
+
+        let Some((cert_epoch_id, cert_height)) = certified_head else {
+            // No certified head info (header sync, genesis, non-SPICE callers) — allow advancement.
+            return Ok(true);
+        };
+
+        let epoch_first_block_info = self.get_block_info(block_info.epoch_first_block())?;
+        let protocol_version =
+            self.get_epoch_info(&epoch_first_block_info.epoch_id())?.protocol_version();
+
+        if !ProtocolFeature::Spice.enabled(protocol_version) {
+            return Ok(true);
+        }
+
+        let current_epoch_id = block_info.epoch_id();
+        if cert_epoch_id == current_epoch_id {
+            Ok(true)
+        } else {
+            tracing::debug!(
+                target: "epoch_manager",
+                block_height = block_info.height(),
+                ?current_epoch_id,
+                ?cert_epoch_id,
+                cert_height,
+                "SPICE epoch guard: blocking epoch advancement, \
+                 certified head not in current epoch"
+            );
+            Ok(false)
+        }
     }
 
     /// Returns true, if given current block info, next block must include the approvals from the next

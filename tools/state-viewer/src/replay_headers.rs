@@ -49,7 +49,7 @@ pub(crate) fn replay_headers(
 
             let block_info = get_block_info(&header, &chain_store, epoch_manager.as_ref());
             epoch_manager_replay
-                .add_validator_proposals(block_info, *header.random_value())
+                .add_validator_proposals(block_info, *header.random_value(), None)
                 .unwrap()
                 .commit();
 

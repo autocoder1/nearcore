@@ -10,8 +10,8 @@ use near_primitives::stateless_validation::spice_chunk_endorsement::{
     SpiceEndorsementCoreStatement, SpiceStoredVerifiedEndorsement,
 };
 use near_primitives::types::{
-    AccountId, BlockExecutionResults, ChunkExecutionResult, ChunkExecutionResultHash, ShardId,
-    SpiceChunkId, SpiceUncertifiedChunkInfo,
+    AccountId, BlockExecutionResults, BlockHeight, ChunkExecutionResult, ChunkExecutionResultHash,
+    EpochId, ShardId, SpiceChunkId, SpiceUncertifiedChunkInfo,
 };
 use near_primitives::utils::{get_endorsements_key, get_execution_results_key};
 use near_store::adapter::StoreAdapter as _;
@@ -438,7 +438,7 @@ impl SpiceCoreReader {
     }
 }
 
-fn get_uncertified_chunks(
+pub(crate) fn get_uncertified_chunks(
     chain_store: &ChainStoreAdapter,
     block_hash: &CryptoHash,
 ) -> Result<Vec<SpiceUncertifiedChunkInfo>, Error> {
@@ -534,7 +534,7 @@ pub fn record_uncertified_chunks_for_block(
     Ok(())
 }
 
-fn find_oldest_uncertified_block_header(
+pub(crate) fn find_oldest_uncertified_block_header(
     chain_store: &ChainStoreAdapter,
     uncertified_chunks: Vec<SpiceUncertifiedChunkInfo>,
 ) -> Result<Option<Arc<BlockHeader>>, Error> {
@@ -566,4 +566,47 @@ pub fn get_last_certified_block_header(
         );
         Ok(header)
     }
+}
+
+/// Computes the (epoch_id, height) of the certified head after applying the given block's
+/// core statements. Used for the SPICE epoch advancement guard during block processing.
+pub fn compute_certified_head_for_block(
+    chain_store: &ChainStoreAdapter,
+    _epoch_manager: &dyn EpochManagerAdapter,
+    block: &Block,
+) -> Result<(EpochId, BlockHeight), Error> {
+    let prev_hash = block.header().prev_hash();
+    let newly_certified: HashSet<&SpiceChunkId> =
+        block.spice_core_statements().iter_execution_results().map(|(id, _)| id).collect();
+    let mut uncertified_chunks = get_uncertified_chunks(chain_store, prev_hash)?;
+    uncertified_chunks.retain(|info| !newly_certified.contains(&info.chunk_id));
+    let oldest_uncertified = find_oldest_uncertified_block_header(chain_store, uncertified_chunks)?;
+    let certified_header = if let Some(header) = oldest_uncertified {
+        chain_store.get_block_header(header.prev_hash())?
+    } else {
+        chain_store.get_block_header(prev_hash)?
+    };
+    Ok((*certified_header.epoch_id(), certified_header.height()))
+}
+
+/// Computes the (epoch_id, height) of the certified head for the block about to be produced.
+/// Takes the parent header and the core statements that will be included in the new block.
+/// Used for the SPICE epoch advancement guard during block production.
+pub fn compute_certified_head_for_block_production(
+    chain_store: &ChainStoreAdapter,
+    _epoch_manager: &dyn EpochManagerAdapter,
+    parent_hash: &CryptoHash,
+    core_statements: &SpiceCoreStatements,
+) -> Result<(EpochId, BlockHeight), Error> {
+    let newly_certified: HashSet<&SpiceChunkId> =
+        core_statements.iter_execution_results().map(|(id, _)| id).collect();
+    let mut uncertified_chunks = get_uncertified_chunks(chain_store, parent_hash)?;
+    uncertified_chunks.retain(|info| !newly_certified.contains(&info.chunk_id));
+    let oldest_uncertified = find_oldest_uncertified_block_header(chain_store, uncertified_chunks)?;
+    let certified_header = if let Some(header) = oldest_uncertified {
+        chain_store.get_block_header(header.prev_hash())?
+    } else {
+        chain_store.get_block_header(parent_hash)?
+    };
+    Ok((*certified_header.epoch_id(), certified_header.height()))
 }

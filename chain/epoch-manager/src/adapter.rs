@@ -113,6 +113,7 @@ pub trait EpochManagerAdapter: Send + Sync {
         block_height: BlockHeight,
         parent_hash: &CryptoHash,
         last_final_block_hash: &CryptoHash,
+        certified_head: Option<(EpochId, BlockHeight)>,
     ) -> Result<bool, EpochError>;
 
     /// Get epoch id given hash of previous block.
@@ -494,6 +495,7 @@ pub trait EpochManagerAdapter: Send + Sync {
         &self,
         block_info: BlockInfo,
         random_value: CryptoHash,
+        certified_head: Option<(EpochId, BlockHeight)>,
     ) -> Result<EpochStoreUpdateAdapter<'static>, EpochError>;
 
     /// Epoch active protocol version.
@@ -853,12 +855,14 @@ impl EpochManagerAdapter for EpochManagerHandle {
         block_height: BlockHeight,
         parent_hash: &CryptoHash,
         last_final_block_hash: &CryptoHash,
+        certified_head: Option<(EpochId, BlockHeight)>,
     ) -> Result<bool, EpochError> {
         let epoch_manager = self.read();
         epoch_manager.is_produced_block_last_in_epoch(
             block_height,
             parent_hash,
             last_final_block_hash,
+            certified_head,
         )
     }
 
@@ -939,9 +943,10 @@ impl EpochManagerAdapter for EpochManagerHandle {
         &self,
         block_info: BlockInfo,
         random_value: CryptoHash,
+        certified_head: Option<(EpochId, BlockHeight)>,
     ) -> Result<EpochStoreUpdateAdapter<'static>, EpochError> {
         let mut epoch_manager = self.write();
-        epoch_manager.add_validator_proposals(block_info, random_value)
+        epoch_manager.add_validator_proposals(block_info, random_value, certified_head)
     }
 
     fn init_after_epoch_sync(

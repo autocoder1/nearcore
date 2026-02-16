@@ -195,6 +195,7 @@ impl TestEnv {
                     None,
                 ),
                 [0; 32].as_ref().try_into().unwrap(),
+                None,
             )
             .unwrap()
             .commit();
@@ -366,6 +367,7 @@ impl TestEnv {
                     None,
                 ),
                 [0; 32].as_ref().try_into().unwrap(),
+                None,
             )
             .unwrap()
             .commit();
@@ -884,6 +886,7 @@ fn test_state_sync() {
                     None,
                 ),
                 [0; 32].as_ref().try_into().unwrap(),
+                None,
             )
             .unwrap()
             .commit();

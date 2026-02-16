@@ -288,6 +288,7 @@ impl GenesisBuilder {
                         self.genesis.config.protocol_version,
                     ),
                     *genesis.header().random_value(),
+                    None,
                 )
                 .unwrap()
                 .into(),

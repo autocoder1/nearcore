@@ -103,6 +103,7 @@ fn do_fork(
             .add_validator_proposals(
                 BlockInfo::from_header(block.header(), final_height, PROTOCOL_VERSION),
                 *block.header().random_value(),
+                None,
             )
             .unwrap();
         store_update.merge(epoch_manager_update.into());
@@ -763,6 +764,7 @@ fn add_block(
                 PROTOCOL_VERSION,
             ),
             *block.header().random_value(),
+            None,
         )
         .unwrap();
     store_update.merge(epoch_manager_update.into());

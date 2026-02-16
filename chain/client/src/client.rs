@@ -32,6 +32,7 @@ use near_chain::chain::{
 use near_chain::orphan::OrphanMissingChunks;
 use near_chain::rayon_spawner::RayonAsyncComputationSpawner;
 use near_chain::resharding::types::ReshardingSender;
+use near_chain::spice_core::compute_certified_head_for_block_production;
 use near_chain::state_snapshot_actor::SnapshotCallbacks;
 use near_chain::test_utils::format_hash;
 use near_chain::types::{ChainConfig, LatestKnown, RuntimeAdapter};
@@ -946,10 +947,33 @@ impl Client {
 
         // Last final block **after this block is produced**
         let last_final_block = prev.last_final_block_for_height(height);
+
+        // For SPICE, compute core statements early so we can determine the certified head
+        // before deciding whether this block is the last in the epoch.
+        let spice_core_statements = if ProtocolFeature::Spice.enabled(protocol_version) {
+            Some(SpiceCoreStatements::new(
+                self.chain.spice_core_reader.core_statements_for_next_block(&prev_header)?,
+            ))
+        } else {
+            None
+        };
+
+        let certified_head = if let Some(core_statements) = &spice_core_statements {
+            Some(compute_certified_head_for_block_production(
+                &self.chain.chain_store(),
+                self.epoch_manager.as_ref(),
+                &prev_hash,
+                core_statements,
+            )?)
+        } else {
+            None
+        };
+
         let is_produced_block_last_in_epoch = self.epoch_manager.is_produced_block_last_in_epoch(
             height,
             &prev_hash,
             &last_final_block,
+            certified_head,
         )?;
 
         // Compute shard_split if this is the last block of the epoch
@@ -973,10 +997,7 @@ impl Client {
         let next_epoch_protocol_version =
             self.epoch_manager.get_epoch_protocol_version(&next_epoch_id)?;
 
-        let spice_info = if ProtocolFeature::Spice.enabled(protocol_version) {
-            let core_statements = SpiceCoreStatements::new(
-                self.chain.spice_core_reader.core_statements_for_next_block(&prev_header)?,
-            );
+        let spice_info = if let Some(core_statements) = spice_core_statements {
             let last_certified_block_execution_results =
                 self.chain.spice_core_reader.get_last_certified_execution_results_for_next_block(
                     prev_header,

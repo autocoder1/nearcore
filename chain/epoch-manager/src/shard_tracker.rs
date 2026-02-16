@@ -647,6 +647,7 @@ mod tests {
                     None,
                 ),
                 [0; 32],
+                None,
             )
             .unwrap()
             .commit();

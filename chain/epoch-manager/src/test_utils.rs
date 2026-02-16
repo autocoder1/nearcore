@@ -353,6 +353,7 @@ pub fn record_block_with_final_block_hash(
                 None,
             ),
             [0; 32],
+            None,
         )
         .unwrap()
         .commit();
@@ -407,6 +408,7 @@ pub fn record_block_with_version(
                 None,
             ),
             [0; 32],
+            None,
         )
         .unwrap()
         .commit();
@@ -466,5 +468,5 @@ pub fn block_info(
 }
 
 pub fn record_with_block_info(epoch_manager: &mut EpochManager, block_info: BlockInfo) {
-    epoch_manager.record_block_info(block_info, [0; 32]).unwrap().commit();
+    epoch_manager.record_block_info(block_info, [0; 32], None).unwrap().commit();
 }

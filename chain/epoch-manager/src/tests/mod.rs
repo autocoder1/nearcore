@@ -518,18 +518,21 @@ fn test_validator_reward_one_validator() {
                 total_supply,
             ),
             rng_seed,
+            None,
         )
         .unwrap();
     epoch_manager
         .record_block_info(
             block_info(h[1], 1, 1, h[0], h[0], h[1], vec![true], total_supply),
             rng_seed,
+            None,
         )
         .unwrap();
     epoch_manager
         .record_block_info(
             block_info(h[2], 2, 2, h[1], h[1], h[1], vec![true], total_supply),
             rng_seed,
+            None,
         )
         .unwrap();
     let mut validator_online_ratio = HashMap::new();
@@ -912,6 +915,7 @@ fn test_expected_chunks() {
                     total_supply,
                 ),
                 rng_seed,
+                None,
             )
             .unwrap()
             .commit();
@@ -993,6 +997,7 @@ fn test_expected_chunks_prev_block_not_produced() {
                         total_supply,
                     ),
                     rng_seed,
+                    None,
                 )
                 .unwrap()
                 .commit();
@@ -1538,6 +1543,7 @@ fn test_chunk_producer_kickout() {
                     total_supply,
                 ),
                 rng_seed,
+                None,
             )
             .unwrap();
     }
@@ -1611,6 +1617,7 @@ fn test_chunk_validator_kickout_using_production_stats() {
                     total_supply,
                 ),
                 rng_seed,
+                None,
             )
             .unwrap();
     }
@@ -1721,6 +1728,7 @@ fn test_chunk_validator_kickout_using_endorsement_stats() {
                     chunk_endorsements: bitmap,
                 }),
                 rng_seed,
+                None,
             )
             .unwrap();
     }
@@ -2319,6 +2327,7 @@ fn test_final_block_consistency() {
         .record_block_info(
             block_info(h[5], 5, 1, h[1], h[2], h[1], vec![], DEFAULT_TOTAL_SUPPLY),
             [0; 32],
+            None,
         )
         .unwrap()
         .commit();
@@ -3408,7 +3417,7 @@ fn test_possible_epochs_of_height_around_tip() {
             vec![],
             DEFAULT_TOTAL_SUPPLY,
         );
-        epoch_manager.write().record_block_info(block_info, [0; 32]).unwrap().commit();
+        epoch_manager.write().record_block_info(block_info, [0; 32], None).unwrap().commit();
         let tip = Tip {
             height,
             last_block_hash: h[i],
@@ -3471,7 +3480,7 @@ fn test_possible_epochs_of_height_around_tip() {
             vec![],
             DEFAULT_TOTAL_SUPPLY,
         );
-        epoch_manager.write().record_block_info(block_info, [0; 32]).unwrap().commit();
+        epoch_manager.write().record_block_info(block_info, [0; 32], None).unwrap().commit();
         let tip = Tip {
             height,
             last_block_hash: h[i],
