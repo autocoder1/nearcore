@@ -147,9 +147,12 @@ pub fn total_send_fees(
 
                 base_fee.checked_add(all_bytes_fee).unwrap().checked_add(all_entries_fee).unwrap()
             }
-            // TODO(gas-keys): properly handle GasKey fees
-            TransferToGasKey(_) => Gas::ZERO,
-            WithdrawFromGasKey(_) => Gas::ZERO,
+            TransferToGasKey(_) => {
+                fees.fee(ActionCosts::transfer_to_gas_key).send_fee(sender_is_receiver)
+            }
+            WithdrawFromGasKey(_) => {
+                fees.fee(ActionCosts::withdraw_from_gas_key).send_fee(sender_is_receiver)
+            }
         };
         result = result.checked_add_result(delta)?;
     }
@@ -180,9 +183,33 @@ fn permission_send_fees(
         AccessKeyPermission::FullAccess => {
             fees.fee(ActionCosts::add_full_access_key).send_fee(sender_is_receiver)
         }
-        // TODO(gas-keys): properly handle GasKey fees
-        AccessKeyPermission::GasKeyFullAccess(_) => Gas::ZERO,
-        AccessKeyPermission::GasKeyFunctionCall(_, _) => Gas::ZERO,
+        AccessKeyPermission::GasKeyFullAccess(gas_key_info) => {
+            let base_fee =
+                fees.fee(ActionCosts::add_gas_key_full_access).send_fee(sender_is_receiver);
+            let nonce_fee = fees.fee(ActionCosts::add_gas_key_nonce).send_fee(sender_is_receiver);
+            base_fee
+                .checked_add(nonce_fee.checked_mul(gas_key_info.num_nonces as u64).unwrap())
+                .unwrap()
+        }
+        AccessKeyPermission::GasKeyFunctionCall(gas_key_info, call_perm) => {
+            let num_bytes = call_perm
+                .method_names
+                .iter()
+                // Account for null-terminating characters.
+                .map(|name| name.as_bytes().len() as u64 + 1)
+                .sum::<u64>();
+            let base_fee =
+                fees.fee(ActionCosts::add_gas_key_function_call_base).send_fee(sender_is_receiver);
+            let byte_fee =
+                fees.fee(ActionCosts::add_gas_key_function_call_byte).send_fee(sender_is_receiver);
+            let all_bytes_fee = byte_fee.checked_mul(num_bytes).unwrap();
+            let nonce_fee = fees.fee(ActionCosts::add_gas_key_nonce).send_fee(sender_is_receiver);
+            base_fee
+                .checked_add(all_bytes_fee)
+                .unwrap()
+                .checked_add(nonce_fee.checked_mul(gas_key_info.num_nonces as u64).unwrap())
+                .unwrap()
+        }
     }
 }
 
@@ -279,9 +306,8 @@ pub fn exec_fee(config: &RuntimeConfig, action: &Action, receiver_id: &AccountId
 
             base_fee.checked_add(all_bytes_fee).unwrap().checked_add(all_entries_fee).unwrap()
         }
-        // TODO(gas-keys): properly handle GasKey fees
-        TransferToGasKey(_) => Gas::ZERO,
-        WithdrawFromGasKey(_) => Gas::ZERO,
+        TransferToGasKey(_) => fees.fee(ActionCosts::transfer_to_gas_key).exec_fee(),
+        WithdrawFromGasKey(_) => fees.fee(ActionCosts::withdraw_from_gas_key).exec_fee(),
     }
 }
 
@@ -302,9 +328,31 @@ fn permission_exec_fees(permission: &AccessKeyPermission, fees: &RuntimeFeesConf
             base_fee.checked_add(all_bytes_fee).unwrap()
         }
         AccessKeyPermission::FullAccess => fees.fee(ActionCosts::add_full_access_key).exec_fee(),
-        // TODO(gas-keys): properly handle GasKey fees
-        AccessKeyPermission::GasKeyFullAccess(_) => Gas::ZERO,
-        AccessKeyPermission::GasKeyFunctionCall(_, _) => Gas::ZERO,
+        AccessKeyPermission::GasKeyFullAccess(gas_key_info) => {
+            let base_fee = fees.fee(ActionCosts::add_gas_key_full_access).exec_fee();
+            let nonce_fee = fees.fee(ActionCosts::add_gas_key_nonce).exec_fee();
+            base_fee
+                .checked_add(nonce_fee.checked_mul(gas_key_info.num_nonces as u64).unwrap())
+                .unwrap()
+        }
+        AccessKeyPermission::GasKeyFunctionCall(gas_key_info, call_perm) => {
+            let num_bytes = call_perm
+                .method_names
+                .iter()
+                // Account for null-terminating characters.
+                .map(|name| name.as_bytes().len() as u64 + 1)
+                .sum::<u64>();
+
+            let base_fee = fees.fee(ActionCosts::add_gas_key_function_call_base).exec_fee();
+            let byte_fee = fees.fee(ActionCosts::add_gas_key_function_call_byte).exec_fee();
+            let all_bytes_fee = byte_fee.checked_mul(num_bytes).unwrap();
+            let nonce_fee = fees.fee(ActionCosts::add_gas_key_nonce).exec_fee();
+            base_fee
+                .checked_add(all_bytes_fee)
+                .unwrap()
+                .checked_add(nonce_fee.checked_mul(gas_key_info.num_nonces as u64).unwrap())
+                .unwrap()
+        }
     }
 }
 

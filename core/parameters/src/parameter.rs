@@ -77,6 +77,12 @@ pub enum Parameter {
     ActionDeterministicStateInit,
     ActionDeterministicStateInitPerEntry,
     ActionDeterministicStateInitPerByte,
+    ActionTransferToGasKey,
+    ActionWithdrawFromGasKey,
+    ActionAddGasKeyFullAccess,
+    ActionAddGasKeyFunctionCall,
+    ActionAddGasKeyFunctionCallPerByte,
+    ActionAddGasKeyNonce,
 
     // Smart contract dynamic gas costs
     WasmRegularOpCost,
@@ -282,6 +288,12 @@ pub enum FeeParameter {
     ActionDeterministicStateInit,
     ActionDeterministicStateInitPerByte,
     ActionDeterministicStateInitPerEntry,
+    ActionTransferToGasKey,
+    ActionWithdrawFromGasKey,
+    ActionAddGasKeyFullAccess,
+    ActionAddGasKeyFunctionCall,
+    ActionAddGasKeyFunctionCallPerByte,
+    ActionAddGasKeyNonce,
 }
 
 impl Parameter {
@@ -354,6 +366,12 @@ impl From<ActionCosts> for FeeParameter {
             ActionCosts::deterministic_state_init_entry => {
                 Self::ActionDeterministicStateInitPerEntry
             }
+            ActionCosts::transfer_to_gas_key => Self::ActionTransferToGasKey,
+            ActionCosts::withdraw_from_gas_key => Self::ActionWithdrawFromGasKey,
+            ActionCosts::add_gas_key_full_access => Self::ActionAddGasKeyFullAccess,
+            ActionCosts::add_gas_key_function_call_base => Self::ActionAddGasKeyFunctionCall,
+            ActionCosts::add_gas_key_function_call_byte => Self::ActionAddGasKeyFunctionCallPerByte,
+            ActionCosts::add_gas_key_nonce => Self::ActionAddGasKeyNonce,
         }
     }
 }

@@ -133,6 +133,37 @@ action_deterministic_state_init_per_byte: {
   send_not_sir: 72_000_000,
   execution: 70_000_000,
 }
+# Gas key action costs
+action_transfer_to_gas_key: {
+  send_sir: 115_123_062_500,
+  send_not_sir: 115_123_062_500,
+  execution: 115_123_062_500,
+}
+action_withdraw_from_gas_key: {
+  send_sir: 115_123_062_500,
+  send_not_sir: 115_123_062_500,
+  execution: 115_123_062_500,
+}
+action_add_gas_key_full_access: {
+  send_sir: 101_765_125_000,
+  send_not_sir: 101_765_125_000,
+  execution: 101_765_125_000,
+}
+action_add_gas_key_function_call: {
+  send_sir: 102_217_625_000,
+  send_not_sir: 102_217_625_000,
+  execution: 102_217_625_000,
+}
+action_add_gas_key_function_call_per_byte: {
+  send_sir: 1_925_331,
+  send_not_sir: 1_925_331,
+  execution: 1_925_331,
+}
+action_add_gas_key_nonce: {
+  send_sir: 0,
+  send_not_sir: 0,
+  execution: 64_196_736_000,
+}
 
 # Smart contract dynamic gas costs
 wasm_regular_op_cost: 3_856_371
